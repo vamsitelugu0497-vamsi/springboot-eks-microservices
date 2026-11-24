@@ -6,7 +6,7 @@ chart, CI/CD, and observability, wired together end to end.
 
 ```
 springboot-eks-microservices/
-├── services/            Spring Boot 3 / Java 21 microservices (user, product, order)
+├── services/            Spring Boot 3 / Java 25 LTS microservices (user, product, order)
 ├── kubernetes/          Raw K8s manifests (kustomize-style): base, ingress, hpa, pdb, network-policies, monitoring
 ├── helm/microservices/  Helm chart that templates the same resources for multi-env deploys
 ├── terraform/           VPC, EKS, ECR, RDS, IAM modules + root wiring
@@ -36,13 +36,17 @@ springboot-eks-microservices/
 ## Getting started locally
 
 ```bash
-docker-compose up --build
+docker compose up --build -d
+docker compose ps
 # user-service:    http://localhost:8081/api/v1/users
 # product-service: http://localhost:8082/api/v1/products
 # order-service:   http://localhost:8083/api/v1/orders
 # Prometheus:      http://localhost:9090
 # Grafana:         http://localhost:3000 (admin/admin)
 ```
+
+Follow service logs with `docker compose logs -f`; stop the stack with
+`docker compose down`. The named database volumes are preserved when stopping.
 
 Run a single service against an in-memory H2 DB instead of Postgres:
 

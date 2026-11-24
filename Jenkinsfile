@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     environment {
-        JAVA_HOME = "/usr/lib/jvm/java-21-amazon-corretto.x86_64"
+        JAVA_HOME = "/usr/lib/jvm/java-25-amazon-corretto.x86_64"
         PATH = "${JAVA_HOME}/bin:/usr/local/bin:/usr/bin:/bin"
 
         AWS_REGION   = "us-east-1"
@@ -41,7 +41,7 @@ pipeline {
                     env.SERVICES.split(',').each { svc ->
                         dir("services/${svc}") {
                             sh '''
-                            export JAVA_HOME=/usr/lib/jvm/java-21-amazon-corretto.x86_64
+                            export JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto.x86_64
                             export PATH=$JAVA_HOME/bin:$PATH
                             mvn clean verify
                             '''
