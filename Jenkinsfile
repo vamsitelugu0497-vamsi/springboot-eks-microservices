@@ -10,6 +10,8 @@ pipeline {
         ECR_REGISTRY = '245111010659.dkr.ecr.us-east-1.amazonaws.com'
         EKS_CLUSTER  = 'devops-eks'
         NAMESPACE    = 'microservices'
+        AWS_REGION   = "us-east-1"
+        ECR_REGISTRY = "078038151471.dkr.ecr.us-east-1.amazonaws.com"
 
         SERVICES = 'user-service,product-service,order-service'
         IMAGE_TAG = "${BUILD_NUMBER}"
