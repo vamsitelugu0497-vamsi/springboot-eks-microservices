@@ -1,16 +1,17 @@
+
 pipeline {
     agent any
 
     environment {
-                 JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto.x86_64'
-                 PATH = "${JAVA_HOME}/bin:${env.PATH}"
-        AWS_REGION   = "us-east-1"
-        ECR_REGISTRY = "245111010659.dkr.ecr.us-east-1.amazonaws.com"
+        JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto.x86_64'
+        PATH = "/usr/lib/jvm/java-21-amazon-corretto.x86_64/bin:${env.PATH}"
 
-        EKS_CLUSTER  = "devops-eks"
-        NAMESPACE    = "microservices"
+        AWS_REGION   = 'us-east-1'
+        ECR_REGISTRY = '245111010659.dkr.ecr.us-east-1.amazonaws.com'
+        EKS_CLUSTER  = 'devops-eks'
+        NAMESPACE    = 'microservices'
 
-        SERVICES = "user-service,product-service,order-service"
+        SERVICES = 'user-service,product-service,order-service'
         IMAGE_TAG = "${BUILD_NUMBER}"
     }
 
@@ -25,11 +26,23 @@ pipeline {
         stage('Verify Environment') {
             steps {
                 sh '''
-                java -version
-                javac -version
-                mvn -version
-                docker --version
-                aws --version
+                    echo "===== JAVA ====="
+                    echo "JAVA_HOME=$JAVA_HOME"
+                    which java
+                    java -version
+
+                    echo "===== MAVEN ====="
+                    which mvn
+                    mvn -version
+
+                    echo "===== DOCKER ====="
+                    docker --version
+
+                    echo "===== AWS CLI ====="
+                    aws --version
+
+                    echo "===== AWS IDENTITY ====="
+                    aws sts get-caller-identity
                 '''
             }
         }
@@ -40,9 +53,8 @@ pipeline {
                     env.SERVICES.split(',').each { svc ->
                         dir("services/${svc}") {
                             sh '''
-                            export JAVA_HOME=/usr/lib/jvm/java-25-amazon-corretto.x86_64
-                            export PATH=$JAVA_HOME/bin:$PATH
-                            mvn clean verify
+                                echo "Building ${PWD}"
+                                mvn clean verify
                             '''
                         }
                     }
@@ -52,95 +64,104 @@ pipeline {
 
         stage('Docker Build & Push') {
             steps {
-
-                withCredentials([[
-                    $class: 'AmazonWebServicesCredentialsBinding',
-                    credentialsId: 'aws-creds'
-                ]]) {
-
-                    sh '''
-                    aws sts get-caller-identity
+                sh '''
+                    set -e
 
                     aws ecr get-login-password \
-                    --region ${AWS_REGION} | \
+                        --region ${AWS_REGION} | \
                     docker login \
-                    --username AWS \
-                    --password-stdin ${ECR_REGISTRY}
-                    '''
+                        --username AWS \
+                        --password-stdin ${ECR_REGISTRY}
+                '''
 
-                    script {
+                script {
+                    env.SERVICES.split(',').each { svc ->
+                        sh """
+                            set -e
 
-                        env.SERVICES.split(',').each { svc ->
+                            echo "Building Docker image: ${svc}"
 
-                            sh """
                             docker build \
-                              -t ${svc}:${IMAGE_TAG} \
-                              services/${svc}
+                                -t ${svc}:${IMAGE_TAG} \
+                                services/${svc}
 
                             docker tag \
-                              ${svc}:${IMAGE_TAG} \
-                              ${ECR_REGISTRY}/${svc}:${IMAGE_TAG}
+                                ${svc}:${IMAGE_TAG} \
+                                ${ECR_REGISTRY}/${svc}:${IMAGE_TAG}
 
                             docker push \
-                              ${ECR_REGISTRY}/${svc}:${IMAGE_TAG}
-                            """
-                        }
+                                ${ECR_REGISTRY}/${svc}:${IMAGE_TAG}
+                        """
                     }
                 }
             }
         }
 
-       stage('Deploy to EKS') {
+        stage('Deploy to EKS') {
+            steps {
+                sh '''
+                    set -e
 
-    steps {
+                    aws eks update-kubeconfig \
+                        --region ${AWS_REGION} \
+                        --name ${EKS_CLUSTER}
 
-        withCredentials([[
-            $class: 'AmazonWebServicesCredentialsBinding',
-            credentialsId: 'aws-creds'
-        ]]) {
+                    kubectl get nodes
+                '''
 
-            sh '''
-            aws sts get-caller-identity
+                script {
+                    env.SERVICES.split(',').each { svc ->
+                        sh """
+                            set -e
 
-            aws eks update-kubeconfig \
-                --region ${AWS_REGION} \
-                --name ${EKS_CLUSTER}
+                            echo "Deploying ${svc}..."
 
-            kubectl get nodes
-            '''
+                            cp kubernetes/base/${svc}/deployment.yaml \
+                               /tmp/${svc}-deployment.yaml
 
-            script {
+                            sed -i "s|<ECR_REPO_URI>|${ECR_REGISTRY}/${svc}|g" \
+                                /tmp/${svc}-deployment.yaml
 
-                env.SERVICES.split(',').each { svc ->
+                            sed -i "s|<IMAGE_TAG>|${IMAGE_TAG}|g" \
+                                /tmp/${svc}-deployment.yaml
 
-                    sh """
-                    echo "Deploying ${svc}..."
+                            kubectl apply -n ${NAMESPACE} \
+                                -f kubernetes/base/${svc}/configmap.yaml
 
-                    cp kubernetes/base/${svc}/deployment.yaml /tmp/${svc}-deployment.yaml
+                            kubectl apply -n ${NAMESPACE} \
+                                -f kubernetes/base/${svc}/secret.yaml
 
-                    sed -i "s|<ECR_REPO_URI>|${ECR_REGISTRY}|g" /tmp/${svc}-deployment.yaml
-                    sed -i "s|<IMAGE_TAG>|${IMAGE_TAG}|g" /tmp/${svc}-deployment.yaml
+                            kubectl apply -n ${NAMESPACE} \
+                                -f kubernetes/base/${svc}/serviceaccount.yaml
 
-                    kubectl apply -f kubernetes/base/${svc}/configmap.yaml
-                    kubectl apply -f kubernetes/base/${svc}/secret.yaml
-                    kubectl apply -f kubernetes/base/${svc}/serviceaccount.yaml
-                    kubectl apply -f /tmp/${svc}-deployment.yaml
-                    kubectl apply -f kubernetes/base/${svc}/service.yaml
+                            kubectl apply -n ${NAMESPACE} \
+                                -f /tmp/${svc}-deployment.yaml
 
-                    kubectl rollout status deployment/${svc} \
-                        -n ${NAMESPACE} \
-                        --timeout=300s
-                    """
+                            kubectl apply -n ${NAMESPACE} \
+                                -f kubernetes/base/${svc}/service.yaml
+
+                            kubectl rollout status deployment/${svc} \
+                                -n ${NAMESPACE} \
+                                --timeout=300s
+                        """
+                    }
                 }
             }
         }
-    }
-}
+
         stage('Smoke Test') {
             steps {
                 sh '''
-                kubectl get pods -n ${NAMESPACE}
-                kubectl get svc -n ${NAMESPACE}
+                    set -e
+
+                    echo "===== PODS ====="
+                    kubectl get pods -n ${NAMESPACE}
+
+                    echo "===== SERVICES ====="
+                    kubectl get svc -n ${NAMESPACE}
+
+                    echo "===== DEPLOYMENTS ====="
+                    kubectl get deployments -n ${NAMESPACE}
                 '''
             }
         }
@@ -156,7 +177,8 @@ pipeline {
         }
 
         failure {
-            echo 'Pipeline failed.'
+            echo 'Pipeline failed. Check the stage logs.'
         }
     }
 }
+
