@@ -6,8 +6,6 @@ pipeline {
         JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto.x86_64'
         PATH = "/usr/lib/jvm/java-21-amazon-corretto.x86_64/bin:${env.PATH}"
 
-        AWS_REGION   = 'us-east-1'
-        ECR_REGISTRY = '245111010659.dkr.ecr.us-east-1.amazonaws.com'
         EKS_CLUSTER  = 'devops-eks'
         NAMESPACE    = 'microservices'
         AWS_REGION   = "us-east-1"
