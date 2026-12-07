@@ -2,9 +2,8 @@ pipeline {
     agent any
 
     environment {
-        JAVA_HOME = "/usr/lib/jvm/java-25-amazon-corretto.x86_64"
-        PATH = "${JAVA_HOME}/bin:/usr/local/bin:/usr/bin:/bin"
-
+                 JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto.x86_64'
+                 PATH = "${JAVA_HOME}/bin:${env.PATH}"
         AWS_REGION   = "us-east-1"
         ECR_REGISTRY = "245111010659.dkr.ecr.us-east-1.amazonaws.com"
 
