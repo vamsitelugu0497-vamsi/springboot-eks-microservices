@@ -1,15 +1,16 @@
 
 pipeline {
+
     agent any
 
     environment {
         JAVA_HOME = '/usr/lib/jvm/java-21-amazon-corretto.x86_64'
         PATH = "/usr/lib/jvm/java-21-amazon-corretto.x86_64/bin:${env.PATH}"
 
-        EKS_CLUSTER  = 'devops-eks'
-        NAMESPACE    = 'microservices'
-        AWS_REGION   = "us-east-1"
-        ECR_REGISTRY = "078038151471.dkr.ecr.us-east-1.amazonaws.com"
+        EKS_CLUSTER = 'springboot-eks-cluster'
+        NAMESPACE = 'microservices'
+        AWS_REGION = 'us-east-1'
+        ECR_REGISTRY = '078038151471.dkr.ecr.us-east-1.amazonaws.com'
 
         SERVICES = 'user-service,product-service,order-service'
         IMAGE_TAG = "${BUILD_NUMBER}"
@@ -102,11 +103,17 @@ pipeline {
                 sh '''
                     set -e
 
+                    echo "===== CONNECTING TO EKS ====="
+
                     aws eks update-kubeconfig \
                         --region ${AWS_REGION} \
                         --name ${EKS_CLUSTER}
 
+                    echo "===== EKS NODES ====="
                     kubectl get nodes
+
+                    echo "===== CHECK NAMESPACE ====="
+                    kubectl get namespace ${NAMESPACE}
                 '''
 
                 script {
@@ -117,7 +124,7 @@ pipeline {
                             echo "Deploying ${svc}..."
 
                             cp kubernetes/base/${svc}/deployment.yaml \
-                               /tmp/${svc}-deployment.yaml
+                                /tmp/${svc}-deployment.yaml
 
                             sed -i "s|<ECR_REPO_URI>|${ECR_REGISTRY}/${svc}|g" \
                                 /tmp/${svc}-deployment.yaml
